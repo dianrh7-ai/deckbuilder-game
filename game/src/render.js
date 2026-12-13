@@ -1,15 +1,17 @@
 // All drawing: procedural canvas portraits (no image files) + card DOM.
 import { cardDef } from "./engine.js";
 
-const KIND_COLORS = { attack: "#e5484d", block: "#3e7bfa", heal: "#30a46c", skill: "#f5b544" };
+const KIND_COLORS = { attack: "#e5484d", block: "#3e7bfa", heal: "#30a46c", skill: "#f5b544", power: "#a855f7" };
+const KIND_LABEL = { attack: "⚔ ATTACK", block: "⬢ DEFENSE", heal: "♥ HEAL", skill: "✦ SKILL", power: "▲ POWER" };
 
 export function cardElement(inst, opts = {}) {
   const def = cardDef(inst);
   const el = document.createElement("button");
-  el.className = "card kind-" + def.kind + (opts.dim ? " dim" : "") + (opts.big ? " big" : "");
+  el.className = "card kind-" + def.kind + (def.rare ? " rare" : "") + (opts.dim ? " dim" : "") + (opts.big ? " big" : "");
   el.style.setProperty("--kind", KIND_COLORS[def.kind] || "#888");
   el.innerHTML =
     `<span class="card-cost">${def.cost}</span>` +
+    `<span class="card-tag">${def.rare ? "★ RARE · " : ""}${KIND_LABEL[def.kind] || def.kind.toUpperCase()}</span>` +
     `<span class="card-name">${def.name}</span>` +
     `<span class="card-icon">${def.icon}</span>` +
     `<span class="card-text">${def.text}</span>` +

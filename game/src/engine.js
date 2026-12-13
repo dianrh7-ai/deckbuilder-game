@@ -1,5 +1,5 @@
 // Run + battle rules. Pure state transitions; rendering lives in render.js/main.js.
-import { CARDS, ENEMIES, HERO, MAP_EDGES, MAP_NODES, RARE_POOL, REWARD_POOL, STARTER_DECK } from "./data.js";
+import { CARDS, ENEMIES, HERO, MAP_EDGES, MAP_NODES, RARE_POOL, RELIC_POOL, RELICS, REWARD_POOL, STARTER_DECK } from "./data.js";
 
 // Deterministic RNG so screenshots and playtests are reproducible.
 export function makeRng(seed) {
@@ -36,6 +36,9 @@ function describe(d) {
   if (d.block) parts.push(`Gain ${d.block} Block.`);
   if (d.heal) parts.push(`Heal ${d.heal} HP.`);
   if (d.energy) parts.push(`Gain ${d.energy} Energy.`);
+  if (d.strength) parts.push(`Gain ${d.strength} Strength.`);
+  if (d.vulnerable) parts.push(`Enemy takes +50% damage for ${d.vulnerable} turns.`);
+  if (d.weak) parts.push(`Enemy attacks −25% for ${d.weak} turns.`);
   if (d.draw) parts.push(`Draw ${d.draw} card${d.draw > 1 ? "s" : ""}.`);
   return parts.join(" ");
 }
@@ -48,7 +51,8 @@ export function newRun(seed) {
     deck: STARTER_DECK.map((id) => ({ id, up: false })),
     currentNode: -1,          // last cleared node id, -1 = at the door
     cleared: new Set(),
-    stats: { rooms: 0, cardsPlayed: 0, damageDealt: 0, battlesWon: 0 },
+    stats: { rooms: 0, cardsPlayed: 0, damageDealt: 0, battlesWon: 0, bestCombo: 0 },
+    relics: [],
     battle: null,
     rewardChoices: [],
     log: "Mochi slips into the haunted toy house...",
@@ -61,6 +65,17 @@ export function availableNodes(run) {
   return MAP_EDGES.filter(([a]) => a === run.currentNode).map(([, b]) => b);
 }
 
+// Grant the next unowned relic (Treasure / Elite). Returns its key or null.
+export function grantRelic(run) {
+  const left = RELIC_POOL.filter((k) => !run.relics.includes(k));
+  if (!left.length) return null;
+  const key = left[Math.floor(run.rng() * left.length)];
+  run.relics.push(key);
+  if (key === "yarnHeart") { run.maxHp += 10; run.hp = Math.min(run.maxHp, run.hp + 10); }
+  return key;
+}
+export function relicDef(key) { return RELICS[key]; }
+
 export function startBattle(run, node) {
   const def = ENEMIES[node.enemy];
   const drawPile = shuffle(run.deck, run.rng);
@@ -71,10 +86,15 @@ export function startBattle(run, node) {
     enemyHp: def.hp,
     enemyMaxHp: def.hp,
     enemyBlock: 0,
-    strength: 0,
+    strength: 0,          // enemy strength
+    heroStrength: 0,
+    vulnerable: 0,        // turns enemy takes +50% damage
+    weak: 0,              // turns enemy attacks deal −25%
+    combo: 0,             // cards played this turn; every 3rd refunds 1 Energy
+    floaters: [],         // {side, text, cls} big numbers over the fighters
     intentIndex: 0,
-    heroBlock: 0,
-    energy: HERO.energy,
+    heroBlock: run.relics.includes("cardboardCrown") ? 6 : 0,
+    energy: HERO.energy + (run.relics.includes("luckyBell") ? 1 : 0),
     energyPenalty: 0,
     drawPile,
     hand: [],
@@ -90,7 +110,8 @@ export function startBattle(run, node) {
 export function currentIntent(battle) {
   const pattern = ENEMIES[battle.enemyKey].pattern;
   const step = pattern[battle.intentIndex % pattern.length];
-  const value = step.kind === "attack" ? step.value + battle.strength : step.value;
+  let value = step.kind === "attack" ? step.value + battle.strength : step.value;
+  if (step.kind === "attack" && battle.weak > 0) value = Math.floor(value * 0.75);
   return { kind: step.kind, value };
 }
 
@@ -120,22 +141,59 @@ export function playCard(run, handIndex) {
   b.hand.splice(handIndex, 1);
   b.discardPile.push(inst);
   run.stats.cardsPlayed++;
+  b.combo++;
+  run.stats.bestCombo = Math.max(run.stats.bestCombo, b.combo);
+  b.floaters = [];
   let event = "card";
+  if (def.strength) {
+    b.heroStrength += def.strength;
+    b.floaters.push({ side: "hero", text: `▲ +${def.strength} STR`, cls: "buff" });
+    b.message = `Catnip! Mochi gains ${def.strength} Strength — every attack hits harder.`;
+    event = "buff";
+  }
+  if (def.vulnerable) {
+    b.vulnerable = Math.max(b.vulnerable, def.vulnerable);
+    b.floaters.push({ side: "enemy", text: "◉ VULNERABLE", cls: "debuff" });
+    b.message = `${b.enemyName} is Vulnerable: +50% damage taken!`;
+  }
+  if (def.weak) {
+    b.weak = Math.max(b.weak, def.weak);
+    b.floaters.push({ side: "enemy", text: "≋ WEAK", cls: "debuff" });
+    b.message = `${b.enemyName} is Weak: its attacks deal −25%.`;
+  }
   if (def.dmg) {
     const hits = def.hits || 1;
+    let total = 0;
     for (let h = 0; h < hits; h++) {
-      const dealt = Math.max(0, def.dmg - b.enemyBlock);
-      b.enemyBlock = Math.max(0, b.enemyBlock - def.dmg);
+      let raw = def.dmg + b.heroStrength;
+      if (b.vulnerable > 0) raw = Math.floor(raw * 1.5);
+      const dealt = Math.max(0, raw - b.enemyBlock);
+      b.enemyBlock = Math.max(0, b.enemyBlock - raw);
       b.enemyHp -= dealt;
       run.stats.damageDealt += dealt;
+      total += dealt;
     }
     event = "hit";
-    b.message = `${def.name} hits ${b.enemyName} for ${def.dmg * hits}!`;
+    b.floaters.push({ side: "enemy", text: `−${total}`, cls: "dmg" });
+    b.message = `${def.name} hits ${b.enemyName} for ${total}!${b.vulnerable > 0 ? " (Vulnerable bonus!)" : ""}`;
   }
-  if (def.block) { b.heroBlock += def.block; if (!def.dmg) event = "block"; b.message = `Mochi gains ${def.block} Block.`; }
-  if (def.heal) { run.hp = Math.min(run.maxHp, run.hp + def.heal); if (!def.dmg && !def.block) event = "heal"; }
+  if (def.block) {
+    b.heroBlock += def.block;
+    if (!def.dmg) event = "block";
+    b.floaters.push({ side: "hero", text: `⬢ +${def.block}`, cls: "block" });
+    if (!def.weak) b.message = `Mochi gains ${def.block} Block.`;
+  }
+  if (def.heal) {
+    run.hp = Math.min(run.maxHp, run.hp + def.heal);
+    b.floaters.push({ side: "hero", text: `♥ +${def.heal}`, cls: "heal" });
+    if (!def.dmg && !def.block) event = "heal";
+  }
   if (def.energy) b.energy += def.energy;
   if (def.draw) drawCards(run, def.draw);
+  if (b.combo % 3 === 0) {           // combo reward: every 3rd card refunds 1
+    b.energy += 1;
+    b.message += `  COMBO ×${b.combo}: +1 Energy!`;
+  }
   if (b.enemyHp <= 0) { b.enemyHp = 0; b.over = true; }
   return event;
 }
@@ -147,6 +205,7 @@ export function endTurn(run) {
   if (!b || b.over) return null;
   b.discardPile.push(...b.hand);
   b.hand = [];
+  b.floaters = [];
   const intent = currentIntent(b);
   b.intentIndex++;
   let event = "enemy";
@@ -155,6 +214,7 @@ export function endTurn(run) {
     b.heroBlock = Math.max(0, b.heroBlock - intent.value);
     run.hp -= dealt;
     event = dealt > 0 ? "hurt" : "blocked";
+    b.floaters.push({ side: "hero", text: dealt > 0 ? `−${dealt}` : "⬢ BLOCKED", cls: dealt > 0 ? "dmg" : "block" });
     b.message = dealt > 0
       ? `${b.enemyName} hits Mochi for ${dealt}!`
       : `Mochi's Block stops the ${intent.value} damage!`;
@@ -169,8 +229,11 @@ export function endTurn(run) {
     b.message = `Suction! Mochi loses ${intent.value} Energy next turn!`;
   }
   if (run.hp <= 0) { run.hp = 0; b.over = true; return "dead"; }
-  // New turn: block expires, energy refills, draw a fresh hand.
+  // New turn: block expires, statuses tick down, energy refills, fresh hand.
   b.turn++;
+  b.combo = 0;
+  if (b.vulnerable > 0) b.vulnerable--;
+  if (b.weak > 0) b.weak--;
   b.heroBlock = 0;
   b.enemyBlock = 0;
   b.energy = Math.max(0, HERO.energy - b.energyPenalty);

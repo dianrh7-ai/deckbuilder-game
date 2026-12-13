@@ -18,9 +18,22 @@ export const CARDS = {
   milkBreak:    { name: "Milk Break",    cost: 1, kind: "skill",  icon: "⚡", energy: 1, draw: 1, text: "Gain 1 Energy. Draw 1." },
   purrfectGuard:{ name: "Purrfect Guard",cost: 1, kind: "block",  icon: "⬢", block: 7, text: "Gain 7 Block." },
   doubleScratch:{ name: "Double Scratch",cost: 2, kind: "attack", icon: "⚔⚔", dmg: 5, hits: 2, text: "Deal 5 damage twice." },
-  royalTuna:    { name: "Royal Tuna",    cost: 1, kind: "heal",   icon: "♥", heal: 8, draw: 1, text: "Heal 8 HP. Draw 1." },
-  thunderPaw:   { name: "Thunder Paw",   cost: 2, kind: "attack", icon: "⚡", dmg: 10, draw: 1, text: "Deal 10 damage. Draw 1." },
+  royalTuna:    { name: "Royal Tuna",    cost: 1, kind: "heal",   icon: "♥", heal: 8, draw: 1, rare: true, text: "Heal 8 HP. Draw 1." },
+  thunderPaw:   { name: "Thunder Paw",   cost: 2, kind: "attack", icon: "⚡", dmg: 10, draw: 1, rare: true, text: "Deal 10 damage. Draw 1." },
+  catnipRush:   { name: "Catnip Rush",   cost: 1, kind: "power",  icon: "▲", strength: 2, text: "Gain 2 Strength. Attacks hit harder." },
+  stinkEye:     { name: "Stink Eye",     cost: 1, kind: "skill",  icon: "◉", vulnerable: 2, text: "Enemy takes +50% damage for 2 turns." },
+  hiss:         { name: "Hiss!",         cost: 1, kind: "skill",  icon: "≋", weak: 2, block: 3, text: "Enemy attacks −25% for 2 turns. Gain 3 Block." },
 };
+
+// Relics: permanent run bonuses from Treasure and Elite rooms, shown as
+// chips on every screen so the build is visible at a glance.
+export const RELICS = {
+  luckyBell:      { name: "Lucky Bell",      icon: "♪", text: "+1 Energy on turn 1 of each battle" },
+  cardboardCrown: { name: "Cardboard Crown", icon: "♛", text: "Start each battle with 6 Block" },
+  fishCharm:      { name: "Fish Charm",      icon: "♥", text: "Heal 4 HP after each battle won" },
+  yarnHeart:      { name: "Yarn Heart",      icon: "✦", text: "+10 Max HP, heal 10 now" },
+};
+export const RELIC_POOL = ["luckyBell", "cardboardCrown", "fishCharm", "yarnHeart"];
 
 export const STARTER_DECK = [
   "scratch", "scratch", "scratch", "scratch",
@@ -32,8 +45,9 @@ export const STARTER_DECK = [
 export const REWARD_POOL = [
   "quickPaw", "yarnBall", "fishFeast", "sharpClaws", "cardboardFort",
   "zoomies", "hairball", "milkBreak", "purrfectGuard", "doubleScratch",
+  "catnipRush", "stinkEye", "hiss",
 ];
-export const RARE_POOL = ["royalTuna", "thunderPaw", "hairball", "cardboardFort"];
+export const RARE_POOL = ["royalTuna", "thunderPaw", "hairball", "cardboardFort", "catnipRush"];
 
 // Enemy intent patterns cycle in order. kind: attack | block | buff | debuff.
 // attack value = damage, block value = block gained, buff value = +strength,

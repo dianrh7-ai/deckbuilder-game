@@ -39,6 +39,7 @@ export const sound = {
   hit() { tone(180, 0.16, "square", 0.10, 90); },
   block() { tone(300, 0.14, "sine", 0.12, 420); },
   heal() { tone(660, 0.22, "sine", 0.10, 990); },
+  buff() { tone(440, 0.18, "triangle", 0.11, 880); },
   hurt() { tone(140, 0.22, "sawtooth", 0.10, 80); },
   win() { [523, 659, 784, 1046].forEach((f, i) => setTimeout(() => tone(f, 0.25, "triangle", 0.12), i * 110)); },
   lose() { [392, 330, 262, 196].forEach((f, i) => setTimeout(() => tone(f, 0.3, "triangle", 0.12), i * 140)); },

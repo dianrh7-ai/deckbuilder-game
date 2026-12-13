@@ -1,7 +1,7 @@
 // Mochi's Card Quest — screens, input, and wiring between engine and render.
-import { ENEMIES, HERO, MAP_EDGES, MAP_NODES, NODE_ICON, NODE_LABEL } from "./data.js";
+import { ENEMIES, HERO, MAP_EDGES, MAP_NODES, NODE_ICON, NODE_LABEL, RELICS } from "./data.js";
 import {
-  availableNodes, clearNode, currentIntent, endTurn, newRun,
+  availableNodes, clearNode, currentIntent, endTurn, grantRelic, newRun,
   playCard, rollReward, startBattle,
 } from "./engine.js";
 import { cardElement, drawEnemy, drawMochi, hpBar } from "./render.js";
@@ -19,7 +19,17 @@ const SEED = parseInt(params.get("seed") || "20261213", 10);
 let run = newRun(SEED);
 let phase = "title"; // title | map | battle | reward | rest | upgrade | treasure | end
 let pendingNode = null;
+let pendingRelic = null;   // relic just granted, banner on the reward screen
 let toastTimer = 0;
+
+// Relic chips shown on map / battle / reward / end so the build reads fast.
+function relicBar() {
+  if (!run.relics.length)
+    return `<div class="relicbar empty">◆ RELICS: none yet — Treasure &amp; Elite rooms grant relics</div>`;
+  const chips = run.relics.map((k) =>
+    `<span class="relic-chip" title="${RELICS[k].text}">${RELICS[k].icon} ${RELICS[k].name}<small>${RELICS[k].text}</small></span>`).join("");
+  return `<div class="relicbar">◆ RELICS ${chips}</div>`;
+}
 
 function fitStage() {
   const s = Math.min(innerWidth / 1280, innerHeight / 720);
@@ -60,7 +70,10 @@ function showTitle() {
           Cross <b>${MAP_NODES.length} rooms</b> on the map and beat
           <b>The Great Vacuum</b> at the end.<br>
           Each turn: <b>3 Energy</b>, draw <b>5 cards</b>. Watch the enemy
-          <b>INTENT</b> — then play your hand!
+          <b>INTENT</b> — then play your hand!<br>
+          Build your deck, stack <b>Strength / Vulnerable</b>, chain
+          <b>COMBO ×3 = +1 Energy</b>, and collect <b>relics</b> from
+          Treasure &amp; Elite rooms.
         </div>
         <button class="bigbtn" id="startBtn">▶ START RUN</button>
         <div style="margin-top:16px;font-size:20px;font-weight:700;color:#d9ccff">
@@ -93,23 +106,25 @@ function showMap() {
       stroke-dasharray="14 10" stroke-linecap="round"/>`;
   }).join("");
   const nodes = MAP_NODES.map((n) => {
-    const cls = ["map-node", n.type === "boss" ? "boss" : "",
+    const cls = ["map-node", "t-" + n.type,
       run.cleared.has(n.id) ? "done" : avail.has(n.id) ? "avail" : "locked"].join(" ");
-    const sub = n.enemy ? ENEMIES[n.enemy].name : n.type === "rest" ? "Heal / Upgrade" : "Rare card";
+    const sub = n.enemy ? ENEMIES[n.enemy].name : n.type === "rest" ? "Heal / Upgrade" : "Rare card + Relic";
     const icon = run.cleared.has(n.id) ? "✓" : NODE_ICON[n.type];
+    const tag = avail.has(n.id) && !run.cleared.has(n.id) ? `<span class="open-tag">OPEN</span>` : "";
     return `<button class="${cls}" data-node="${n.id}" style="left:${n.x}px;top:${n.y}px">
-      <span class="ic">${icon}</span><span class="lb">${NODE_LABEL[n.type]}</span>
+      ${tag}<span class="ic">${icon}</span><span class="lb">${NODE_LABEL[n.type]}</span>
       <span class="sub">${sub}</span></button>`;
   }).join("");
   screen.innerHTML = `
     <div class="map-head">
       <h2>CHOOSE YOUR NEXT ROOM</h2>
       <p>Glowing rooms are open · every path ends at The Great Vacuum</p>
+      ${relicBar()}
     </div>
     <svg class="map-svg" viewBox="0 0 1280 668">${lines}</svg>
     ${nodes}
-    <div class="map-legend">⚔ <b>BATTLE</b> win a card &nbsp;·&nbsp; ★ <b>ELITE</b> harder, better card
-      &nbsp;·&nbsp; ☾ <b>REST</b> heal or upgrade &nbsp;·&nbsp; ◆ <b>TREASURE</b> rare card
+    <div class="map-legend">⚔ <b>BATTLE</b> win a card &nbsp;·&nbsp; ★ <b>ELITE</b> rare card + relic
+      &nbsp;·&nbsp; ☾ <b>REST</b> heal or upgrade &nbsp;·&nbsp; ◆ <b>TREASURE</b> rare card + relic
       &nbsp;·&nbsp; ♛ <b>BOSS</b> win the run</div>`;
   screen.querySelectorAll(".map-node.avail").forEach((el) => {
     el.addEventListener("click", () => enterNode(MAP_NODES[Number(el.dataset.node)]));
@@ -125,6 +140,7 @@ function enterNode(node) {
   } else if (node.type === "rest") {
     showRest();
   } else if (node.type === "treasure") {
+    pendingRelic = grantRelic(run);
     rollReward(run, true);
     showReward(true);
   }
@@ -144,29 +160,47 @@ function showBattle() {
   const b = run.battle;
   const intent = currentIntent(b);
   const iv = INTENT_VIEW[intent.kind](intent.value);
+  const chip = (cls, text) => `<span class="status-chip ${cls}">${text}</span>`;
+  const heroChips =
+    chip("block", `⬢ BLOCK ${b.heroBlock}`) +
+    (b.heroStrength > 0 ? chip("buff", `▲ STRENGTH +${b.heroStrength}`) : "");
+  const enemyChips =
+    (b.enemyBlock > 0 ? chip("block", `⬢ BLOCK ${b.enemyBlock}`) : "") +
+    (b.strength > 0 ? chip("buff", `▲ STRENGTH +${b.strength}`) : "") +
+    (b.vulnerable > 0 ? chip("debuff", `◉ VULNERABLE ${b.vulnerable}`) : "") +
+    (b.weak > 0 ? chip("weak", `≋ WEAK ${b.weak}`) : "");
+  const floaters = (side) => (b.floaters || []).filter((f) => f.side === side)
+    .map((f, i) => `<div class="floater ${f.cls}" style="animation-delay:${i * 0.12}s">${f.text}</div>`).join("");
+  const pips = Array.from({ length: Math.max(3, b.energy) }, (_, i) =>
+    `<span class="pip${i < b.energy ? " on" : ""}"></span>`).join("");
   screen.innerHTML = `
+    <div class="room-bg"><div class="moon"></div><div class="shelf left"></div>
+      <div class="shelf right"></div><div class="rug"></div></div>
+    ${relicBar()}
     <div class="battle-top">
       <div class="fighter hero">
         <div class="intent-spacer"></div>
         <div class="fname">MOCHI</div>
-        <canvas id="heroCanvas" width="300" height="300"></canvas>
+        <div class="portrait"><canvas id="heroCanvas" width="300" height="300"></canvas>${floaters("hero")}</div>
         ${hpBar(run.hp, run.maxHp, "hero")}
-        ${b.heroBlock > 0 ? `<div class="blockchip">⬢ BLOCK ${b.heroBlock}</div>` : ""}
+        <div class="chip-row">${heroChips}</div>
+      </div>
+      <div class="vs-badge">VS<div class="turn-badge">TURN ${b.turn}</div>
+        <div class="combo-badge${b.combo >= 2 ? " hot" : ""}">COMBO ×${b.combo}<small>×3 = +1 ⚡</small></div>
       </div>
       <div class="fighter enemy">
         <div class="intent ${iv.cls}"><span>${iv.icon}</span> INTENT: ${iv.label}</div>
-        <div class="fname">${b.enemyName.toUpperCase()}${ENEMIES[b.enemyKey].elite ? " ★ ELITE" : ""}${ENEMIES[b.enemyKey].boss ? " ♛ BOSS" : ""}</div>
-        <canvas id="enemyCanvas" width="300" height="300"></canvas>
+        <div class="fname">${ENEMIES[b.enemyKey].boss ? "♛ THE GREAT VACUUM — BOSS" : b.enemyName.toUpperCase() + (ENEMIES[b.enemyKey].elite ? " ★ ELITE" : "")}</div>
+        <div class="portrait"><canvas id="enemyCanvas" width="300" height="300"></canvas>${floaters("enemy")}</div>
         ${hpBar(b.enemyHp, b.enemyMaxHp, "enemy")}
-        ${b.enemyBlock > 0 ? `<div class="blockchip">⬢ BLOCK ${b.enemyBlock}</div>` : ""}
-        ${b.strength > 0 ? `<div class="blockchip" style="background:#7a3ba0;border-color:#d9a7ff">▲ STRENGTH +${b.strength}</div>` : ""}
+        <div class="chip-row">${enemyChips || chip("none", "no status")}</div>
       </div>
     </div>
     <div class="battle-mid"><span class="battle-msg">${b.message}</span></div>
     <div class="battle-bottom">
       <div class="pile"><span class="n">${b.drawPile.length}</span><span class="t">DECK</span></div>
       <div class="energy">
-        <div class="orb">${b.energy}/3</div><div class="t">ENERGY</div>
+        <div class="orb">${b.energy}</div><div class="pips">${pips}</div><div class="t">ENERGY</div>
       </div>
       <div class="hand" id="hand"></div>
       <button class="endturn" id="endBtn">END<br>TURN<small>Space</small></button>
@@ -214,6 +248,8 @@ function onBattleWon() {
   const node = pendingNode;
   run.stats.battlesWon++;
   clearNode(run, node);
+  if (run.relics.includes("fishCharm")) run.hp = Math.min(run.maxHp, run.hp + 4);
+  pendingRelic = node.type === "elite" ? grantRelic(run) : null;
   sound.win();
   showToast("PURR-FECT PLAY!");
   if (node.type === "boss") { showEnd(true); return; }
@@ -222,16 +258,22 @@ function onBattleWon() {
 }
 
 // ----------------------------------------------------------------- reward
-function showReward(fromTreasure) {
+function showReward(fromTreasure, relicKey) {
+  if (relicKey) pendingRelic = relicKey;
   phase = fromTreasure ? "treasure" : "reward";
   updateTopbar();
+  const relicBanner = pendingRelic
+    ? `<div class="relic-banner">◆ RELIC GAINED: ${RELICS[pendingRelic].icon} ${RELICS[pendingRelic].name} — ${RELICS[pendingRelic].text}</div>`
+    : "";
   screen.innerHTML = `
     <div class="center-wrap">
       <h2>${fromTreasure ? "◆ TREASURE! ◆" : "VICTORY! CHOOSE A CARD"}</h2>
-      <div class="sub">${fromTreasure ? "Pick 1 rare card for your deck" : "Add 1 card to your deck — or skip"} · Deck: ${run.deck.length} cards</div>
+      ${relicBanner}
+      <div class="sub">${fromTreasure ? "Pick 1 rare card for your deck" : "Add 1 card to your deck — or skip"} · Deck: ${run.deck.length} → ${run.deck.length + 1} cards</div>
       <div class="choice-row" id="choices"></div>
       <button class="skipbtn" id="skipBtn">SKIP — keep deck lean</button>
     </div>`;
+  pendingRelic = null;
   const row = document.getElementById("choices");
   run.rewardChoices.forEach((inst) => {
     row.appendChild(cardElement(inst, {
@@ -317,11 +359,13 @@ function showEnd(won) {
       <div class="sub">${won
         ? "The toy house is quiet again. Mochi naps like a champion. Meow!"
         : "The run ends here — but every hero cat naps, then tries again."}</div>
+      ${relicBar()}
       <div class="end-stats">
         <span>ROOMS<br><b>${s.rooms}</b></span>
         <span>BATTLES WON<br><b>${s.battlesWon}</b></span>
         <span>CARDS PLAYED<br><b>${s.cardsPlayed}</b></span>
         <span>DAMAGE DEALT<br><b>${s.damageDealt}</b></span>
+        <span>BEST COMBO<br><b>×${s.bestCombo || 0}</b></span>
         <span>DECK SIZE<br><b>${run.deck.length}</b></span>
       </div>
       <button class="bigbtn" id="againBtn">↻ NEW RUN</button>

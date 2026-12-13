@@ -22,8 +22,15 @@ from the Dust Bunnies.
 - **End Turn** (button, **Space**, or **E**): your hand is discarded, the
   enemy acts on its intent, then you draw a fresh hand. Block expires each
   turn; the discard pile reshuffles into the deck when it runs out.
+- **Status & combo:** stack **Strength** (Catnip Rush) and **Vulnerable**
+  (+50% damage taken, Stink Eye), blunt attacks with **Weak** (Hiss!), and
+  chain cards — every **COMBO ×3 refunds 1 Energy**. Big floating numbers
+  and status chips show every effect.
+- **Relics:** Treasure and Elite rooms grant permanent relics (Lucky Bell
+  +1 Energy on turn 1, Cardboard Crown 6 starting Block, Fish Charm heal
+  after battles, Yarn Heart +10 Max HP), shown as chips on every screen.
 - **Win a battle:** add 1 of 3 offered cards to your deck, or skip.
-  Elite and treasure rooms offer rarer cards.
+  Elite and treasure rooms offer rarer cards plus a relic.
 - **Rest room:** heal 30% of max HP, or upgrade one card (+3 to its numbers).
 - **Win the run** by defeating The Great Vacuum. If Mochi's HP hits 0, the
   run ends — press **New Run** and try a different path.
@@ -32,7 +39,8 @@ from the Dust Bunnies.
 Starter deck (10 cards): Scratch ×4, Purr Shield ×4, Pounce, Catnap.
 Reward pool includes Quick Paw, Yarn Ball, Fish Feast, Sharp Claws,
 Cardboard Fort, Zoomies, Hairball, Milk Break, Purrfect Guard,
-Double Scratch, and rares Royal Tuna and Thunder Paw.
+Double Scratch, Catnip Rush, Stink Eye, Hiss!, and rares Royal Tuna
+and Thunder Paw.
 
 Enemies: Dust Bunny, Toy Mouse, Yarn Snake, Sock Gremlin, elite Grumpy
 Tabby, and boss The Great Vacuum — each with its own intent pattern.
