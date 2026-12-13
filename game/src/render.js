@@ -1,8 +1,8 @@
 // All drawing: procedural canvas portraits (no image files) + card DOM.
 import { cardDef } from "./engine.js";
 
-const KIND_COLORS = { attack: "#e5484d", block: "#3e7bfa", heal: "#30a46c", skill: "#f5b544", power: "#a855f7" };
-const KIND_LABEL = { attack: "⚔ ATTACK", block: "⬢ DEFENSE", heal: "♥ HEAL", skill: "✦ SKILL", power: "▲ POWER" };
+const KIND_COLORS = { attack: "#e5484d", block: "#3e7bfa", heal: "#30a46c", skill: "#f5b544", power: "#a855f7", poison: "#4d9f0c" };
+const KIND_LABEL = { attack: "⚔ ATTACK", block: "⬢ DEFENSE", heal: "♥ HEAL", skill: "✦ SKILL", power: "▲ POWER", poison: "☠ POISON" };
 
 export function cardElement(inst, opts = {}) {
   const def = cardDef(inst);
@@ -105,7 +105,7 @@ export function drawMochi(canvas) {
 }
 
 // One procedural portrait per enemy type, big shapes that read at a glance.
-export function drawEnemy(canvas, key) {
+export function drawEnemy(canvas, key, overdrive = false) {
   const ctx = canvas.getContext("2d");
   const W = canvas.width, H = canvas.height;
   ctx.clearRect(0, 0, W, H);
@@ -226,6 +226,20 @@ export function drawEnemy(canvas, key) {
     for (const dy of [-0.06, 0, 0.06]) {
       ctx.beginPath(); ctx.moveTo(cx - W * 0.62, H * (0.57 + dy));
       ctx.lineTo(cx - W * 0.5, H * (0.57 + dy * 0.4)); ctx.stroke();
+    }
+    if (overdrive) {
+      // Phase 2: red-hot dome, glowing eyes, steam — reads at a glance.
+      ctx.strokeStyle = "rgba(229,72,77,.95)"; ctx.lineWidth = W * 0.045;
+      ctx.beginPath(); ctx.arc(cx, H * 0.52, W * 0.44, 0, Math.PI * 2); ctx.stroke();
+      ctx.fillStyle = "rgba(229,72,77,.28)";
+      ctx.beginPath(); ctx.arc(cx, H * 0.52, W * 0.44, 0, Math.PI * 2); ctx.fill();
+      circle(ctx, cx - W * 0.11, H * 0.27, W * 0.045, "#ff2d2d");
+      circle(ctx, cx + W * 0.11, H * 0.27, W * 0.045, "#ff2d2d");
+      ctx.strokeStyle = "#ffd98a"; ctx.lineWidth = W * 0.03; ctx.lineCap = "round";
+      for (const dx of [-0.22, 0, 0.22]) {
+        ctx.beginPath(); ctx.moveTo(cx + W * dx, H * 0.1);
+        ctx.quadraticCurveTo(cx + W * (dx + 0.06), H * 0.02, cx + W * dx, -H * 0.04); ctx.stroke();
+      }
     }
   }
 }

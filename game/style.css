@@ -354,3 +354,37 @@ button { font-family: inherit; }
 .fighter.enemy canvas { width: 172px; height: 140px; }
 .pile .t { font-size: 15px; letter-spacing: 0; }
 .floater.dmg { color: #ffe45e; text-shadow: 0 3px 0 #7a0d12, 0 0 6px #000, 0 0 26px rgba(229,72,77,1); }
+
+/* ---------- v3 polish: potions, poison, boss overdrive ---------- */
+.topbars { display: flex; align-items: center; justify-content: center; gap: 14px; flex-wrap: wrap; padding: 4px 10px 0; position: relative; z-index: 4; }
+.topbars .relicbar { padding: 0; }
+.potionbar { display: flex; align-items: center; gap: 8px; }
+.potion-label { font-size: 17px; font-weight: 900; color: #a7f3c9; text-shadow: 0 2px 0 #000; }
+.potion-slot {
+  display: inline-flex; align-items: center; gap: 6px; cursor: pointer;
+  background: linear-gradient(#14532d, #0c3a20); color: #dcfce7;
+  border: 3px solid #4ade80; border-radius: 999px; padding: 3px 14px 3px 10px;
+  font-size: 17px; font-weight: 900; box-shadow: 0 0 16px rgba(74,222,128,.5);
+}
+.potion-slot small { font-size: 13px; font-weight: 800; color: #bbf7d0; }
+.potion-slot:hover:not(:disabled) { filter: brightness(1.25); transform: translateY(-2px); }
+.potion-slot:disabled { cursor: default; opacity: .92; }
+.potion-slot.empty {
+  background: rgba(0,0,0,.4); border: 3px dashed #4b7a5c; color: #7fae90;
+  box-shadow: none; cursor: default; font-size: 14px; padding: 5px 14px;
+}
+.potion-banner { background: linear-gradient(#a7f3c9, #4ade80); border-color: #ecfdf5; box-shadow: 0 0 30px rgba(74,222,128,.8); }
+.status-chip.poison { background: #3f6212; border-color: #bef264; font-size: 22px; box-shadow: 0 0 18px rgba(163,230,53,.75); }
+.floater.poison { color: #bef264; text-shadow: 0 3px 0 #365314, 0 0 22px rgba(163,230,53,.95); font-size: 46px; }
+.floater.overdrive { color: #ff5d5d; text-shadow: 0 3px 0 #5f0f16, 0 0 26px rgba(229,72,77,1); font-size: 40px; }
+.intent.overdrive { background: #7a0d12; border-color: #ff5d5d; box-shadow: 0 0 34px rgba(255,45,45,.95); animation: pulse .5s infinite alternate; }
+.fighter.enemy .fname { white-space: normal; }
+.topbars { flex-wrap: nowrap; }
+.topbars .relic-chip small { display: none; }
+.topbars .relic-chip { font-size: 16px; padding: 3px 12px 3px 9px; }
+.topbars .potion-slot { font-size: 16px; padding: 3px 12px 3px 9px; white-space: nowrap; }
+.topbars .potion-slot small { font-size: 12px; }
+.floater.overdrive { font-size: 33px; }
+.intent.overdrive { font-size: 25px; }
+.fighter.enemy .fname { font-size: 23px; white-space: nowrap; }
+.fighter.enemy .floater.dmg { left: 6%; }

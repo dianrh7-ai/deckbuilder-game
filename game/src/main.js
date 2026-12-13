@@ -1,8 +1,8 @@
 // Mochi's Card Quest — screens, input, and wiring between engine and render.
-import { ENEMIES, HERO, MAP_EDGES, MAP_NODES, NODE_ICON, NODE_LABEL, RELICS } from "./data.js";
+import { ENEMIES, HERO, MAP_EDGES, MAP_NODES, NODE_ICON, NODE_LABEL, POTIONS, RELICS } from "./data.js";
 import {
-  availableNodes, clearNode, currentIntent, endTurn, grantRelic, newRun,
-  playCard, rollReward, startBattle,
+  availableNodes, clearNode, currentIntent, endTurn, grantPotion, grantRelic, newRun,
+  playCard, rollReward, startBattle, usePotion,
 } from "./engine.js";
 import { cardElement, drawEnemy, drawMochi, hpBar } from "./render.js";
 import { sound } from "./sound.js";
@@ -20,6 +20,7 @@ let run = newRun(SEED);
 let phase = "title"; // title | map | battle | reward | rest | upgrade | treasure | end
 let pendingNode = null;
 let pendingRelic = null;   // relic just granted, banner on the reward screen
+let pendingPotion = null;  // potion just dropped, banner on the reward screen
 let toastTimer = 0;
 
 // Relic chips shown on map / battle / reward / end so the build reads fast.
@@ -29,6 +30,34 @@ function relicBar() {
   const chips = run.relics.map((k) =>
     `<span class="relic-chip" title="${RELICS[k].text}">${RELICS[k].icon} ${RELICS[k].name}<small>${RELICS[k].text}</small></span>`).join("");
   return `<div class="relicbar">◆ RELICS ${chips}</div>`;
+}
+
+// 3-slot potion belt. Clickable in battle (free to drink), shown on the map.
+function potionBar(inBattle) {
+  const slots = [0, 1, 2].map((i) => {
+    const key = run.potions[i];
+    if (!key) return `<span class="potion-slot empty">· EMPTY SLOT ·</span>`;
+    const d = POTIONS[key];
+    return `<button class="potion-slot" data-potion="${i}" ${inBattle ? "" : "disabled"}
+      title="Drink in battle — free, no Energy">${d.icon} ${d.name}<small>${d.text}</small></button>`;
+  }).join("");
+  return `<div class="potionbar"><span class="potion-label">⚗ POTIONS</span>${slots}</div>`;
+}
+function topBars(inBattle) {
+  return `<div class="topbars">${relicBar()}${potionBar(inBattle)}</div>`;
+}
+function wirePotions() {
+  screen.querySelectorAll("[data-potion]").forEach((el) => {
+    el.addEventListener("click", () => drinkPotion(Number(el.dataset.potion)));
+  });
+}
+function drinkPotion(i) {
+  if (phase !== "battle") return;
+  sound.unlock();
+  const ev = usePotion(run, i);
+  if (!ev) return;
+  sound[ev] ? sound[ev]() : sound.heal();
+  showBattle();
 }
 
 function fitStage() {
@@ -71,9 +100,10 @@ function showTitle() {
           <b>The Great Vacuum</b> at the end.<br>
           Each turn: <b>3 Energy</b>, draw <b>5 cards</b>. Watch the enemy
           <b>INTENT</b> — then play your hand!<br>
-          Build your deck, stack <b>Strength / Vulnerable</b>, chain
-          <b>COMBO ×3 = +1 Energy</b>, and collect <b>relics</b> from
-          Treasure &amp; Elite rooms.
+          Build your deck, stack <b>Strength / Vulnerable / ☠ Poison</b>, chain
+          <b>COMBO ×3 = +1 Energy</b>, collect <b>relics</b> and drink
+          <b>⚗ potions</b> from Treasure &amp; Elite rooms. Beware the boss
+          below half HP: <b>SUCTION OVERDRIVE!</b>
         </div>
         <button class="bigbtn" id="startBtn">▶ START RUN</button>
         <div style="margin-top:16px;font-size:20px;font-weight:700;color:#d9ccff">
@@ -119,7 +149,7 @@ function showMap() {
     <div class="map-head">
       <h2>CHOOSE YOUR NEXT ROOM</h2>
       <p>Glowing rooms are open · every path ends at The Great Vacuum</p>
-      ${relicBar()}
+      ${topBars(false)}
     </div>
     <svg class="map-svg" viewBox="0 0 1280 668">${lines}</svg>
     ${nodes}
@@ -141,6 +171,7 @@ function enterNode(node) {
     showRest();
   } else if (node.type === "treasure") {
     pendingRelic = grantRelic(run);
+    pendingPotion = grantPotion(run);
     rollReward(run, true);
     showReward(true);
   }
@@ -168,15 +199,16 @@ function showBattle() {
     (b.enemyBlock > 0 ? chip("block", `⬢ BLOCK ${b.enemyBlock}`) : "") +
     (b.strength > 0 ? chip("buff", `▲ STRENGTH +${b.strength}`) : "") +
     (b.vulnerable > 0 ? chip("debuff", `◉ VULNERABLE ${b.vulnerable}`) : "") +
-    (b.weak > 0 ? chip("weak", `≋ WEAK ${b.weak}`) : "");
+    (b.weak > 0 ? chip("weak", `≋ WEAK ${b.weak}`) : "") +
+    (b.poison > 0 ? chip("poison", `☠ POISON ${b.poison}`) : "");
   const floaters = (side) => (b.floaters || []).filter((f) => f.side === side)
-    .map((f, i) => `<div class="floater ${f.cls}" style="animation-delay:${i * 0.12}s">${f.text}</div>`).join("");
+    .map((f, i) => `<div class="floater ${f.cls}" style="animation-delay:${i * 0.12}s;top:${2 - i * 16}%">${f.text}</div>`).join("");
   const pips = Array.from({ length: Math.max(3, b.energy) }, (_, i) =>
     `<span class="pip${i < b.energy ? " on" : ""}"></span>`).join("");
   screen.innerHTML = `
     <div class="room-bg"><div class="moon"></div><div class="shelf left"></div>
       <div class="shelf right"></div><div class="rug"></div></div>
-    ${relicBar()}
+    ${topBars(true)}
     <div class="battle-top">
       <div class="fighter hero">
         <div class="intent-spacer"></div>
@@ -189,8 +221,8 @@ function showBattle() {
         <div class="combo-badge${b.combo >= 2 ? " hot" : ""}">COMBO ×${b.combo}<small>×3 = +1 ⚡</small></div>
       </div>
       <div class="fighter enemy">
-        <div class="intent ${iv.cls}"><span>${iv.icon}</span> INTENT: ${iv.label}</div>
-        <div class="fname">${ENEMIES[b.enemyKey].boss ? "♛ THE GREAT VACUUM — BOSS" : b.enemyName.toUpperCase() + (ENEMIES[b.enemyKey].elite ? " ★ ELITE" : "")}</div>
+        <div class="intent ${iv.cls}${b.overdrive ? " overdrive" : ""}"><span>${iv.icon}</span> INTENT: ${iv.label}${b.overdrive ? " <small>⚠ OVERDRIVE +4</small>" : ""}</div>
+        <div class="fname">${ENEMIES[b.enemyKey].boss ? (b.overdrive ? "♛ GREAT VACUUM — ⚠ OVERDRIVE!" : "♛ THE GREAT VACUUM — BOSS") : b.enemyName.toUpperCase() + (ENEMIES[b.enemyKey].elite ? " ★ ELITE" : "")}</div>
         <div class="portrait"><canvas id="enemyCanvas" width="300" height="300"></canvas>${floaters("enemy")}</div>
         ${hpBar(b.enemyHp, b.enemyMaxHp, "enemy")}
         <div class="chip-row">${enemyChips || chip("none", "no status")}</div>
@@ -207,7 +239,8 @@ function showBattle() {
       <div class="pile discard"><span class="n">${b.discardPile.length}</span><span class="t">DISCARD</span></div>
     </div>`;
   drawMochi(document.getElementById("heroCanvas"));
-  drawEnemy(document.getElementById("enemyCanvas"), b.enemyKey);
+  drawEnemy(document.getElementById("enemyCanvas"), b.enemyKey, b.overdrive);
+  wirePotions();
   const hand = document.getElementById("hand");
   b.hand.forEach((inst, i) => {
     hand.appendChild(cardElement(inst, {
@@ -241,6 +274,7 @@ function doEndTurn() {
   if (!ev) return;
   if (ev === "hurt") sound.hurt(); else if (ev === "blocked") sound.block(); else sound.click();
   if (ev === "dead" || run.hp <= 0) { showEnd(false); return; }
+  if (ev === "poisonkill" || run.battle.over) { onBattleWon(); return; }
   showBattle();
 }
 
@@ -250,6 +284,7 @@ function onBattleWon() {
   clearNode(run, node);
   if (run.relics.includes("fishCharm")) run.hp = Math.min(run.maxHp, run.hp + 4);
   pendingRelic = node.type === "elite" ? grantRelic(run) : null;
+  pendingPotion = node.type === "elite" ? grantPotion(run) : null;
   sound.win();
   showToast("PURR-FECT PLAY!");
   if (node.type === "boss") { showEnd(true); return; }
@@ -265,15 +300,20 @@ function showReward(fromTreasure, relicKey) {
   const relicBanner = pendingRelic
     ? `<div class="relic-banner">◆ RELIC GAINED: ${RELICS[pendingRelic].icon} ${RELICS[pendingRelic].name} — ${RELICS[pendingRelic].text}</div>`
     : "";
+  const potionBanner = pendingPotion
+    ? `<div class="relic-banner potion-banner">⚗ POTION FOUND: ${POTIONS[pendingPotion].icon} ${POTIONS[pendingPotion].name} — ${POTIONS[pendingPotion].text} (click it in battle, free!)</div>`
+    : "";
   screen.innerHTML = `
     <div class="center-wrap">
       <h2>${fromTreasure ? "◆ TREASURE! ◆" : "VICTORY! CHOOSE A CARD"}</h2>
       ${relicBanner}
+      ${potionBanner}
       <div class="sub">${fromTreasure ? "Pick 1 rare card for your deck" : "Add 1 card to your deck — or skip"} · Deck: ${run.deck.length} → ${run.deck.length + 1} cards</div>
       <div class="choice-row" id="choices"></div>
       <button class="skipbtn" id="skipBtn">SKIP — keep deck lean</button>
     </div>`;
   pendingRelic = null;
+  pendingPotion = null;
   const row = document.getElementById("choices");
   run.rewardChoices.forEach((inst) => {
     row.appendChild(cardElement(inst, {
@@ -367,6 +407,7 @@ function showEnd(won) {
         <span>DAMAGE DEALT<br><b>${s.damageDealt}</b></span>
         <span>BEST COMBO<br><b>×${s.bestCombo || 0}</b></span>
         <span>DECK SIZE<br><b>${run.deck.length}</b></span>
+        <span>POTIONS DRUNK<br><b>${s.potionsUsed || 0}</b></span>
       </div>
       <button class="bigbtn" id="againBtn">↻ NEW RUN</button>
     </div>`;
@@ -390,6 +431,7 @@ addEventListener("keydown", (e) => {
     e.preventDefault(); doEndTurn(); return;
   }
   const n = parseInt(e.key, 10);
+  if (n >= 6 && n <= 8) { drinkPotion(n - 6); return; }
   if (n >= 1 && n <= 9) playFromHand(n - 1);
 });
 

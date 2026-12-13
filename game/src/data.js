@@ -23,7 +23,17 @@ export const CARDS = {
   catnipRush:   { name: "Catnip Rush",   cost: 1, kind: "power",  icon: "▲", strength: 2, text: "Gain 2 Strength. Attacks hit harder." },
   stinkEye:     { name: "Stink Eye",     cost: 1, kind: "skill",  icon: "◉", vulnerable: 2, text: "Enemy takes +50% damage for 2 turns." },
   hiss:         { name: "Hiss!",         cost: 1, kind: "skill",  icon: "≋", weak: 2, block: 3, text: "Enemy attacks −25% for 2 turns. Gain 3 Block." },
+  sardineStink: { name: "Sardine Stink", cost: 1, kind: "poison", icon: "☠", poison: 4, text: "Apply 4 Poison. Ticks every enemy turn." },
+  rottenTuna:   { name: "Rotten Tuna",   cost: 1, kind: "poison", icon: "☠", poison: 7, rare: true, text: "Apply 7 Poison. Ticks every enemy turn." },
 };
+
+// Potions: 3-slot belt, free to use in battle. Drop from Elite / Treasure.
+export const POTIONS = {
+  tunaTonic:  { name: "Tuna Tonic",  icon: "♥", heal: 10,  text: "Heal 10 HP" },
+  catnipFlask:{ name: "Catnip Flask",icon: "⚡", energy: 2, text: "+2 Energy" },
+  milkShield: { name: "Milk Shield", icon: "⬢", block: 10, draw: 1, text: "+10 Block, draw 1" },
+};
+export const POTION_POOL = ["tunaTonic", "catnipFlask", "milkShield"];
 
 // Relics: permanent run bonuses from Treasure and Elite rooms, shown as
 // chips on every screen so the build is visible at a glance.
@@ -45,9 +55,9 @@ export const STARTER_DECK = [
 export const REWARD_POOL = [
   "quickPaw", "yarnBall", "fishFeast", "sharpClaws", "cardboardFort",
   "zoomies", "hairball", "milkBreak", "purrfectGuard", "doubleScratch",
-  "catnipRush", "stinkEye", "hiss",
+  "catnipRush", "stinkEye", "hiss", "sardineStink",
 ];
-export const RARE_POOL = ["royalTuna", "thunderPaw", "hairball", "cardboardFort", "catnipRush"];
+export const RARE_POOL = ["royalTuna", "thunderPaw", "hairball", "cardboardFort", "catnipRush", "rottenTuna"];
 
 // Enemy intent patterns cycle in order. kind: attack | block | buff | debuff.
 // attack value = damage, block value = block gained, buff value = +strength,

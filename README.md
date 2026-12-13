@@ -2,7 +2,7 @@
 [![Make.fun rank](https://make.fun/badge/best-roguelike-deckbuilder-game-20261212-1600/dianrh7-ai/deckbuilder-game/rank.svg)](https://make.fun/bounty/best-roguelike-deckbuilder-game-20261212-1600)
 [![Make.fun reward](https://make.fun/badge/best-roguelike-deckbuilder-game-20261212-1600/dianrh7-ai/deckbuilder-game/reward.svg)](https://make.fun/bounty/best-roguelike-deckbuilder-game-20261212-1600)
 
-# Mochi's Card Quest
+# Mochi's Card Quest — Potions & Poison
 
 A roguelike deckbuilder game built for the Make.fun bounty
 ["Make the best roguelike deckbuilder game"](https://make.fun/bounty/best-roguelike-deckbuilder-game-20261212-1600)
@@ -26,6 +26,17 @@ from the Dust Bunnies.
   (+50% damage taken, Stink Eye), blunt attacks with **Weak** (Hiss!), and
   chain cards — every **COMBO ×3 refunds 1 Energy**. Big floating numbers
   and status chips show every effect.
+- **☠ Poison:** Sardine Stink and rare Rotten Tuna stack Poison on the
+  enemy. It ticks for its full stack at the end of every enemy turn, then
+  loses 1 stack — a big green **☠ POISON** chip tracks it, and poison can
+  finish a fight on its own.
+- **⚗ Potions:** a 3-slot belt in the HUD. Click a potion in battle to
+  drink it for free (no Energy): Tuna Tonic heals 10, Catnip Flask grants
+  +2 Energy, Milk Shield grants +10 Block and draws 1. Elite and Treasure
+  rooms drop more potions.
+- **Boss phase 2:** below half HP, The Great Vacuum enters
+  **⚠ SUCTION OVERDRIVE** — red-hot, glowing eyes, and every attack hits
+  for +4. The intent badge always shows the true number.
 - **Relics:** Treasure and Elite rooms grant permanent relics (Lucky Bell
   +1 Energy on turn 1, Cardboard Crown 6 starting Block, Fish Charm heal
   after battles, Yarn Heart +10 Max HP), shown as chips on every screen.
@@ -39,8 +50,8 @@ from the Dust Bunnies.
 Starter deck (10 cards): Scratch ×4, Purr Shield ×4, Pounce, Catnap.
 Reward pool includes Quick Paw, Yarn Ball, Fish Feast, Sharp Claws,
 Cardboard Fort, Zoomies, Hairball, Milk Break, Purrfect Guard,
-Double Scratch, Catnip Rush, Stink Eye, Hiss!, and rares Royal Tuna
-and Thunder Paw.
+Double Scratch, Catnip Rush, Stink Eye, Hiss!, Sardine Stink, and rares
+Royal Tuna, Thunder Paw, and Rotten Tuna.
 
 Enemies: Dust Bunny, Toy Mouse, Yarn Snake, Sock Gremlin, elite Grumpy
 Tabby, and boss The Great Vacuum — each with its own intent pattern.

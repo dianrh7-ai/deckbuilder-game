@@ -1,5 +1,5 @@
 // Run + battle rules. Pure state transitions; rendering lives in render.js/main.js.
-import { CARDS, ENEMIES, HERO, MAP_EDGES, MAP_NODES, RARE_POOL, RELIC_POOL, RELICS, REWARD_POOL, STARTER_DECK } from "./data.js";
+import { CARDS, ENEMIES, HERO, MAP_EDGES, MAP_NODES, POTIONS, POTION_POOL, RARE_POOL, RELIC_POOL, RELICS, REWARD_POOL, STARTER_DECK } from "./data.js";
 
 // Deterministic RNG so screenshots and playtests are reproducible.
 export function makeRng(seed) {
@@ -27,6 +27,7 @@ export function cardDef(inst) {
   if (d.dmg) d.dmg += 3;
   if (d.block) d.block += 3;
   if (d.heal) d.heal += 3;
+  if (d.poison) d.poison += 3;
   d.text = describe(d);
   return d;
 }
@@ -39,6 +40,7 @@ function describe(d) {
   if (d.strength) parts.push(`Gain ${d.strength} Strength.`);
   if (d.vulnerable) parts.push(`Enemy takes +50% damage for ${d.vulnerable} turns.`);
   if (d.weak) parts.push(`Enemy attacks −25% for ${d.weak} turns.`);
+  if (d.poison) parts.push(`Apply ${d.poison} Poison. Ticks every enemy turn.`);
   if (d.draw) parts.push(`Draw ${d.draw} card${d.draw > 1 ? "s" : ""}.`);
   return parts.join(" ");
 }
@@ -51,8 +53,9 @@ export function newRun(seed) {
     deck: STARTER_DECK.map((id) => ({ id, up: false })),
     currentNode: -1,          // last cleared node id, -1 = at the door
     cleared: new Set(),
-    stats: { rooms: 0, cardsPlayed: 0, damageDealt: 0, battlesWon: 0, bestCombo: 0 },
+    stats: { rooms: 0, cardsPlayed: 0, damageDealt: 0, battlesWon: 0, bestCombo: 0, potionsUsed: 0 },
     relics: [],
+    potions: ["tunaTonic"],   // 3-slot belt; Elite/Treasure drop more
     battle: null,
     rewardChoices: [],
     log: "Mochi slips into the haunted toy house...",
@@ -76,6 +79,56 @@ export function grantRelic(run) {
 }
 export function relicDef(key) { return RELICS[key]; }
 
+// Drop a potion into the belt (Elite / Treasure). Returns its key or null if full.
+export function grantPotion(run) {
+  if (run.potions.length >= 3) return null;
+  const key = POTION_POOL[Math.floor(run.rng() * POTION_POOL.length)];
+  run.potions.push(key);
+  return key;
+}
+export function potionDef(key) { return POTIONS[key]; }
+
+// Drink a potion in battle: free, no Energy cost. Returns event or null.
+export function usePotion(run, index) {
+  const b = run.battle;
+  if (!b || b.over) return null;
+  const key = run.potions[index];
+  if (!key) return null;
+  const def = POTIONS[key];
+  run.potions.splice(index, 1);
+  run.stats.potionsUsed++;
+  b.floaters = [];
+  let event = "heal";
+  if (def.heal) {
+    run.hp = Math.min(run.maxHp, run.hp + def.heal);
+    b.floaters.push({ side: "hero", text: `♥ +${def.heal}`, cls: "heal" });
+  }
+  if (def.energy) {
+    b.energy += def.energy;
+    b.floaters.push({ side: "hero", text: `⚡ +${def.energy} ENERGY`, cls: "buff" });
+    event = "buff";
+  }
+  if (def.block) {
+    b.heroBlock += def.block;
+    b.floaters.push({ side: "hero", text: `⬢ +${def.block}`, cls: "block" });
+    event = "block";
+  }
+  if (def.draw) drawCards(run, def.draw);
+  b.message = `Mochi drinks ${def.name}: ${def.text}!`;
+  return event;
+}
+
+// Boss phase 2: The Great Vacuum below half HP goes into SUCTION OVERDRIVE.
+function checkOverdrive(b) {
+  if (ENEMIES[b.enemyKey].boss && !b.overdrive && b.enemyHp > 0 && b.enemyHp <= b.enemyMaxHp / 2) {
+    b.overdrive = true;
+    b.floaters.push({ side: "enemy", text: "⚠ SUCTION OVERDRIVE!", cls: "overdrive" });
+    b.message += "  ⚠ SUCTION OVERDRIVE: Vacuum attacks +4!";
+    return true;
+  }
+  return false;
+}
+
 export function startBattle(run, node) {
   const def = ENEMIES[node.enemy];
   const drawPile = shuffle(run.deck, run.rng);
@@ -90,6 +143,8 @@ export function startBattle(run, node) {
     heroStrength: 0,
     vulnerable: 0,        // turns enemy takes +50% damage
     weak: 0,              // turns enemy attacks deal −25%
+    poison: 0,            // stacks; ticks at end of enemy turn, then −1
+    overdrive: false,     // boss phase 2 below half HP: attacks +4
     combo: 0,             // cards played this turn; every 3rd refunds 1 Energy
     floaters: [],         // {side, text, cls} big numbers over the fighters
     intentIndex: 0,
@@ -110,7 +165,7 @@ export function startBattle(run, node) {
 export function currentIntent(battle) {
   const pattern = ENEMIES[battle.enemyKey].pattern;
   const step = pattern[battle.intentIndex % pattern.length];
-  let value = step.kind === "attack" ? step.value + battle.strength : step.value;
+  let value = step.kind === "attack" ? step.value + battle.strength + (battle.overdrive ? 4 : 0) : step.value;
   if (step.kind === "attack" && battle.weak > 0) value = Math.floor(value * 0.75);
   return { kind: step.kind, value };
 }
@@ -161,6 +216,12 @@ export function playCard(run, handIndex) {
     b.floaters.push({ side: "enemy", text: "≋ WEAK", cls: "debuff" });
     b.message = `${b.enemyName} is Weak: its attacks deal −25%.`;
   }
+  if (def.poison) {
+    b.poison += def.poison;
+    b.floaters.push({ side: "enemy", text: `☠ POISON +${def.poison}`, cls: "poison" });
+    b.message = `${def.name}! ${b.enemyName} is Poisoned (${b.poison} stacks, ticks every turn).`;
+    event = "buff";
+  }
   if (def.dmg) {
     const hits = def.hits || 1;
     let total = 0;
@@ -195,6 +256,7 @@ export function playCard(run, handIndex) {
     b.message += `  COMBO ×${b.combo}: +1 Energy!`;
   }
   if (b.enemyHp <= 0) { b.enemyHp = 0; b.over = true; }
+  else checkOverdrive(b);
   return event;
 }
 
@@ -229,6 +291,17 @@ export function endTurn(run) {
     b.message = `Suction! Mochi loses ${intent.value} Energy next turn!`;
   }
   if (run.hp <= 0) { run.hp = 0; b.over = true; return "dead"; }
+  // Poison ticks at the end of the enemy turn, then loses 1 stack.
+  if (b.poison > 0) {
+    const tick = b.poison;
+    b.enemyHp -= tick;
+    run.stats.damageDealt += tick;
+    b.floaters.push({ side: "enemy", text: `☠ −${tick} POISON`, cls: "poison" });
+    b.poison = Math.max(0, b.poison - 1);
+    b.message += `  ☠ Poison ticks for ${tick}!`;
+    if (b.enemyHp <= 0) { b.enemyHp = 0; b.over = true; return "poisonkill"; }
+    checkOverdrive(b);
+  }
   // New turn: block expires, statuses tick down, energy refills, fresh hand.
   b.turn++;
   b.combo = 0;
